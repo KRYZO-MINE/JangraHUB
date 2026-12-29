@@ -25,7 +25,7 @@ Hostinger hPanel / DNS
                             └── HTTPS on Vercel / one primary domain
 ```
 
-Guide mein `shop.example.com` ki jagah apna primary domain use karein. Pehle Vercel ka assigned HTTPS domain bhi use kar sakte hain. Production aur test data ke liye alag databases aur alag credentials rakhein.
+Guide mein `shop.kryzo.space` ki jagah apna primary domain use karein. Pehle Vercel ka assigned HTTPS domain bhi use kar sakte hain. Production aur test data ke liye alag databases aur alag credentials rakhein.
 
 ## 1. GitHub repository
 
@@ -51,7 +51,7 @@ Vercel mein **Add New → Project → Import Git Repository** kholein aur **Next
 
 | Variable | Kahan se milega aur kya bharna hai |
 | --- | --- |
-| `NEXTAUTH_URL` | Primary HTTPS origin, jaise `https://shop.example.com`. End mein slash, path ya query na lagayein. Local dev ke liye `http://localhost:3000`. |
+| `NEXTAUTH_URL` | Primary HTTPS origin, jaise `https://shop.kryzo.space`. End mein slash, path ya query na lagayein. Local dev ke liye `http://localhost:3000`. |
 | `NEXTAUTH_SECRET` | Naya random secret generate karein. Neeche command di hai. Har environment ke liye alag rakhein. |
 | `GOOGLE_CLIENT_ID` | Google Cloud Console → Google Auth Platform → Clients → Create client → Web application. |
 | `GOOGLE_CLIENT_SECRET` | Usi Google OAuth client ka secret. Consent screen bhi configure karein. |
@@ -77,7 +77,7 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 Google OAuth **Authorized redirect URIs** mein exact URL add karein.
 
 ```text
-https://shop.example.com/api/auth/callback/google
+https://shop.kryzo.space/api/auth/callback/google
 http://localhost:3000/api/auth/callback/google
 ```
 
@@ -118,8 +118,8 @@ Hosted checkout mein UPI, cards aur net banking gateway ki availability aur merc
 
 | Gateway | Public HTTPS webhook | Event |
 | --- | --- | --- |
-| Razorpay | `https://shop.example.com/api/webhooks/razorpay` | `payment.captured` aur `order.paid` |
-| Cashfree | `https://shop.example.com/api/webhooks/cashfree` | Payment success (`PAYMENT_SUCCESS_WEBHOOK`) |
+| Razorpay | `https://shop.kryzo.space/api/webhooks/razorpay` | `payment.captured` aur `order.paid` |
+| Cashfree | `https://shop.kryzo.space/api/webhooks/cashfree` | Payment success (`PAYMENT_SUCCESS_WEBHOOK`) |
 
 Razorpay webhook ke liye separate webhook secret use karein. Cashfree raw request ko timestamp ke saath PG secret se verify karta hai. Webhook URLs POST endpoints hain. Browser mein seedha kholne se valid payment test nahi hoga. Vercel deployment protection ya private Site ke peeche webhook provider sign in nahi kar sakta. Merchant dashboard se public HTTPS endpoint par delivery logs check karein.
 

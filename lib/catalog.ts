@@ -134,4 +134,4 @@ export const slug = (v: string) =>
     .replace(/^-|-$/g, "")
     .slice(0, 80);
 export const siteName = "JangraHub";
-export const origin = "http://localhost:3000";
+export const origin = "https://shop.kryzo.space";
