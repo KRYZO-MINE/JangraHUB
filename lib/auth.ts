@@ -25,6 +25,7 @@ export const options: NextAuthOptions = {
   },
 };
 export async function getShopUser() {
+  if (!process.env.NEXTAUTH_SECRET) return null;
   const user = (await getServerSession(options))?.user as
     | { email?: string; name?: string; uid?: string }
     | undefined;
