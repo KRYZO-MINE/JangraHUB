@@ -1,0 +1,85 @@
+.pay-options {
+  padding: 0;
+  border: none;
+  margin: 25px 0 0;
+  min-width: 0;
+}
+.pay-options legend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 700 1.12rem var(--head);
+  letter-spacing: -0.03em;
+}
+.pay-options label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.97rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+  margin: 12px 0;
+  cursor: pointer;
+}
+.pay-options label.chosen {
+  border-color: var(--purple);
+  background: #f8f6ff;
+  box-shadow: 0 0 0 1px var(--purple);
+}
+.pay-options label:has(:disabled) {
+  cursor: default;
+  color: #606075;
+  background: var(--soft);
+}
+.pay-options input {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  margin: 0;
+}
+.pay-options svg {
+  color: var(--purple);
+}
+.pay-options label svg {
+  margin-left: auto;
+}
+.pay-options small {
+  display: block;
+  font-size: 0.89rem;
+  color: #696879;
+}
+.pay-options em {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 0.76rem;
+  font-style: normal;
+  background: #ede9f9;
+  color: #544087;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.pay-options p {
+  font-size: 0.9rem;
+}
+.pending {
+  margin: 20px 0;
+  padding: 15px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+}
+.pending summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+.pending .row {
+  flex-wrap: wrap;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+  font-size: 0.91rem;
+}
+.pending p {
+  margin: 12px 0;
+}
