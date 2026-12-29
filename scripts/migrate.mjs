@@ -1,11 +1,17 @@
 import { createClient } from "@libsql/client/web";
 import { readFileSync, readdirSync } from "node:fs";
-if (!process.env.TURSO_DATABASE_URL || !process.env.TURSO_AUTH_TOKEN)
+const envVal = (suffix) => {
+  if (process.env[suffix]) return process.env[suffix];
+  const key = Object.keys(process.env).find(
+    (k) => k.endsWith("_" + suffix) && process.env[k],
+  );
+  return key ? process.env[key] : undefined;
+};
+const url = envVal("TURSO_DATABASE_URL");
+const authToken = envVal("TURSO_AUTH_TOKEN");
+if (!url || !authToken)
   throw Error("Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN first");
-const c = createClient({
-  url: process.env.TURSO_DATABASE_URL,
-  authToken: process.env.TURSO_AUTH_TOKEN,
-});
+const c = createClient({ url, authToken });
 await c.execute(
   "CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY)",
 );

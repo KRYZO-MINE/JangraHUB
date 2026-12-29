@@ -6,13 +6,19 @@ import {
 import { put, head } from "@vercel/blob";
 import type { Secrets } from "./gateways";
 let cached: Client | undefined;
+function envVal(suffix: string) {
+  if (process.env[suffix]) return process.env[suffix];
+  const key = Object.keys(process.env).find(
+    (k) => k.endsWith("_" + suffix) && process.env[k],
+  );
+  return key ? process.env[key] : undefined;
+}
 function client() {
-  if (!process.env.TURSO_DATABASE_URL || !process.env.TURSO_AUTH_TOKEN)
+  const url = envVal("TURSO_DATABASE_URL");
+  const authToken = envVal("TURSO_AUTH_TOKEN");
+  if (!url || !authToken)
     throw Error("Set Turso database variables");
-  return (cached ??= createClient({
-    url: process.env.TURSO_DATABASE_URL,
-    authToken: process.env.TURSO_AUTH_TOKEN,
-  }));
+  return (cached ??= createClient({ url, authToken }));
 }
 class Query {
   constructor(
