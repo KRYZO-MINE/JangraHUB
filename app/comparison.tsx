@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { type Product, category, money } from "../lib/catalog";
+import { conditionName, warrantyLabel, attrs } from "../lib/parts";
 import { Columns2 } from "lucide-react";
 export function Compare({
   product,
@@ -37,10 +38,19 @@ export function Compare({
                 {p.brand} {p.name}
               </a>
               <strong>{money(p.price)}</strong>
+              <span>
+                {conditionName(p)}{" "}
+                {warrantyLabel(p) && " · " + warrantyLabel(p) + " warranty"}
+              </span>
               <span className={p.stock ? "good" : "error"}>
                 {p.stock ? "In stock" : "Sold out"}
               </span>
               <ul>
+                {Object.entries(attrs(p)).map(([k, v]) => (
+                  <li key={k}>
+                    {k} · {v}
+                  </li>
+                ))}
                 {p.specs.split("|").map((s, i) => (
                   <li key={i}>{s.trim()}</li>
                 ))}

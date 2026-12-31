@@ -7,13 +7,20 @@ export const db = () => env.DB;
 export async function auth() {
   const u = await getShopUser();
   if (!u) return null;
-  const admin =
-    Boolean(
-      env.ADMIN_EMAIL &&
-        u.email.toLowerCase() === env.ADMIN_EMAIL.trim().toLowerCase(),
-    );
+  const admin = Boolean(
+    env.ADMIN_EMAIL &&
+      u.email.toLowerCase() === env.ADMIN_EMAIL.trim().toLowerCase(),
+  );
   return { name: u.displayName, email: u.email, admin, uid: u.userId };
 }
+export const brandLogos = cache(
+  async () =>
+    (
+      await db()
+        .prepare("SELECT brand,image FROM brand_logos ORDER BY brand")
+        .all<{ brand: string; image: string }>()
+    ).results,
+);
 export const catalog = cache(async (all = false): Promise<Product[]> => {
   const d = db(),
     query = d.prepare(
@@ -21,7 +28,11 @@ export const catalog = cache(async (all = false): Promise<Product[]> => {
         (all ? "" : "WHERE active=1") +
         " ORDER BY rowid",
     );
-  let list = (await query.all<Product>()).results;
+  const [initial, library] = await Promise.all([
+    query.all<Product>(),
+    brandLogos(),
+  ]);
+  let list = initial.results;
   if (
     !list.length &&
     !(await d.prepare("SELECT 1 FROM products LIMIT 1").first())
@@ -48,17 +59,23 @@ export const catalog = cache(async (all = false): Promise<Product[]> => {
     );
     list = (await query.all<Product>()).results;
   }
-  return list;
+  const images = new Map(
+    library.map((row) => [row.brand.toLowerCase(), row.image]),
+  );
+  return list.map((row) => ({
+    ...row,
+    brandLogo: images.get(row.brand.toLowerCase()) || "",
+  }));
 });
 export const settings = cache(async (): Promise<Settings> => {
   const data = await db()
     .prepare("SELECT data FROM settings WHERE id=1")
     .first<string>("data");
-  return data ? JSON.parse(data) : defaults;
+  return data ? { ...defaults, ...JSON.parse(data) } : defaults;
 });
 export async function orderList(uid?: string) {
   const cols =
-    "id,customer,email,phone,address,city,state,pin,lines,total,created,status,tracking,gateway,paymentRef,paymode";
+    "id,customer,email,phone,address,city,state,pin,lines,total,created,status,tracking,gateway,paymentRef,paymode,coupon,savings,shippingLock";
   const q = db().prepare(
     "SELECT " +
       cols +

@@ -104,7 +104,7 @@ export async function verify(id: string, uid: string | null, proof?: any) {
   await d.batch([
     d
       .prepare(
-        "INSERT INTO orders(id,owner,customer,email,phone,address,city,state,pin,lines,total,created,requestId,gateway,paymentRef,paymode,status) SELECT id,owner,?,?,?,?,?,?,?,?,amount,?,requestId,gateway,?,mode,CASE WHEN " +
+        "INSERT INTO orders(id,owner,customer,email,phone,address,city,state,pin,lines,total,created,requestId,gateway,paymentRef,paymode,coupon,savings,status) SELECT id,owner,?,?,?,?,?,?,?,?,amount,?,requestId,gateway,?,mode,?,?,CASE WHEN " +
           available +
           " THEN 'Placed' ELSE 'Payment review' END FROM payment_sessions WHERE id=? AND state='Pending'",
       )
@@ -119,6 +119,8 @@ export async function verify(id: string, uid: string | null, proof?: any) {
         JSON.stringify(lines),
         now,
         payment,
+        form.coupon || "",
+        form.savings || 0,
         ...lines.flatMap((x) => [x.id, x.qty]),
         id,
       ),
@@ -149,4 +151,3 @@ export async function verify(id: string, uid: string | null, proof?: any) {
       .first<string>("status"),
   };
 }
-

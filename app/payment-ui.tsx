@@ -101,7 +101,7 @@ export async function launchPayment(order: any, form: FormData, email: string) {
     proof = await new Promise((resolve) => {
       const rz = new w.Razorpay({
         key: order.key,
-        amount: order.amount * 100,
+        amount: Math.round(order.amount * 100),
         currency: "INR",
         name: "JangraHub",
         description: "Order " + order.id,
@@ -137,7 +137,9 @@ export function PaymentBadge({ order: o }: { order: Order }) {
         {names[o.gateway as Method]}
         {o.gateway !== "cod"
           ? " · Paid" + (o.paymode === "test" ? " (test)" : "")
-          : ""}
+          : o.paymode === "test"
+            ? " (test)"
+            : ""}
       </span>
       {o.status === "Payment review" && (
         <p className="alert">

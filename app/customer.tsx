@@ -26,6 +26,7 @@ import {
   PendingPayments,
 } from "./payment-ui";
 import { session, api } from "./api-client";
+import { Policy, Coupon } from "./ShopExtras";
 function Login({ to }: { to: string }) {
   return (
     <div className="empty">
@@ -45,6 +46,10 @@ function Login({ to }: { to: string }) {
   );
 }
 type CheckoutProps = {
+  coupon: string;
+  savings: number;
+  setCode: (s: string) => void;
+  payable: number;
   lines: Product[];
   cart: Record<string, number>;
   ready: boolean;
@@ -56,6 +61,10 @@ type CheckoutProps = {
   clear: () => void;
 };
 export function Checkout({
+  coupon,
+  savings,
+  setCode,
+  payable,
   lines,
   cart,
   user,
@@ -88,7 +97,12 @@ export function Checkout({
     wait(true);
     fail("");
     try {
-      const fp = JSON.stringify([gateway, cart, Object.fromEntries(form)]);
+      const fp = JSON.stringify([
+        gateway,
+        coupon,
+        cart,
+        Object.fromEntries(form),
+      ]);
       if (fp !== fingerprint.current) {
         requestId.current = crypto.randomUUID();
         fingerprint.current = fp;
@@ -99,6 +113,7 @@ export function Checkout({
         session: session(),
         requestId: requestId.current,
         action: "order",
+        coupon,
         items: lines.map((p) => ({
           id: p.id,
           qty: cart[p.id],
@@ -240,6 +255,9 @@ export function Checkout({
               <input readOnly value="India" />
             </label>
           </div>
+          {config.campaign && (
+            <Coupon code={coupon} savings={savings} set={setCode} busy={busy} />
+          )}
           <PaymentChoice
             selected={gateway}
             select={choose}
@@ -247,6 +265,10 @@ export function Checkout({
             busy={busy}
           />
           <p>{config.shipping}</p>
+          <p>
+            Delhivery · Report returns within 48 hours. Standard replacement
+            only after that through day 5. Statutory rights apply.
+          </p>
           <a className="link" href="/help" target="_blank">
             Shipping & returns
           </a>
@@ -281,6 +303,7 @@ export function Checkout({
                 : config.live
                   ? "Place order"
                   : "Place test order"}
+            {!busy && " · " + money(payable)}
           </button>
         </div>
       </form>
@@ -341,6 +364,11 @@ export function Orders({ user }: { user: User | null }) {
             {dateLabel(o.created)} · {money(o.total)}
           </p>
           <PaymentBadge order={o} />
+          {o.coupon && (
+            <p className="good">
+              Coupon {o.coupon} · saved {money(o.savings)}
+            </p>
+          )}
           {o.status !== "Payment review" && o.status !== "Cancelled" && (
             <div className="steps">
               {statuses.slice(0, 4).map((s, i) => (
@@ -358,6 +386,14 @@ export function Orders({ user }: { user: User | null }) {
               <img alt="" src={x.image} />
               <span>
                 {x.name} × {x.qty}
+                <small className="jh-line">
+                  {x.condition} {x.warranty && " · " + x.warranty + " warranty"}
+                </small>
+                {o.status === "Delivered" && (
+                  <a href={"/product/" + x.id + "#reviews"} className="link">
+                    Write a review →
+                  </a>
+                )}
               </span>
               <b>{money(x.price * x.qty)}</b>
             </div>
@@ -365,8 +401,21 @@ export function Orders({ user }: { user: User | null }) {
           <p>
             {o.address}, {o.city}, {o.state} {o.pin}
           </p>
-          {o.tracking && <p>Shipment reference · {o.tracking}</p>}
-          {["Placed", "Confirmed"].includes(o.status) &&
+          {o.tracking &&
+            (/^[0-9]{6,24}$/.test(o.tracking) ? (
+              <a
+                className="link"
+                target="_blank"
+                rel="noopener noreferrer"
+                href={"https://www.delhivery.com/track/package/" + o.tracking}
+              >
+                Track on Delhivery · {o.tracking} ↗
+              </a>
+            ) : (
+              <p>Shipment reference · {o.tracking}</p>
+            ))}
+          {!o.shippingLock &&
+            ["Placed", "Confirmed"].includes(o.status) &&
             (cancel === o.id ? (
               <div className="inline">
                 <button
@@ -410,6 +459,12 @@ export function Help({
             stores the payment reference, not card credentials or UPI PINs. Cash
             on delivery is also available.
           </p>
+          <p>
+            Delivery details and parcel information are shared with Delhivery to
+            ship your order. We display your chosen review name, rating and
+            feedback after moderation. Contact support to remove a review or a
+            community profile.
+          </p>
           <h2>Shopping activity</h2>
           <p>
             This browser stores your cart and wishlist. Clearing site data
@@ -422,6 +477,9 @@ export function Help({
       ) : (
         <>
           <h2>Delivery in India</h2>
+          <p>
+            Delhivery tracking appears under My orders once an AWB is assigned.
+          </p>
           <p>{config.shipping}</p>
           <h2>Order changes</h2>
           <p>
@@ -432,7 +490,14 @@ export function Help({
             to track your order or cancel before it ships. For a prepaid refund
             request, contact support with your order number.
           </p>
-          <h2>Returns</h2>
+          <h2>Returns & replacements</h2>
+          <Policy />
+          <h2>GPU warranty</h2>
+          <p>
+            Pre-owned graphics cards carry 2–3 months of warranty and new
+            graphics cards carry 1–3 years. Check your product listing for the
+            exact term.
+          </p>
           <p>{config.returns}</p>
         </>
       )}

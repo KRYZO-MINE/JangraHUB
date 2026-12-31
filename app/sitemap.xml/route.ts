@@ -10,7 +10,21 @@ export async function GET() {
     "/shop",
     "/deals",
     "/help",
-    ...categories.map((c) => "/category/" + c.id),
+    "/community",
+    "/pre-owned-gpu",
+    "/new-gpu",
+    ...categories
+      .filter((c) => products.some((p) => p.category === c.id))
+      .map((c) => "/category/" + c.id),
+    ...new Set(
+      products.map(
+        (p) =>
+          "/" +
+          (p.condition === "pre-owned" ? "pre-owned" : "new") +
+          "/" +
+          p.category,
+      ),
+    ),
     ...products.map((p) => "/product/" + p.id),
   ];
   return new Response(

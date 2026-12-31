@@ -1,12 +1,12 @@
 # JangraHub | GitHub, Vercel aur Hostinger setup
 
-**Vercel ke liye `JangraHub-Vercel.zip` use karein.** Isme complete Next.js app, sample catalog, admin panel, payment code, database migrations, tests aur `.env.example` hain. ChatGPT Sites version alag hai. Dono ka database, login aur file storage alag hai. Existing customers, uploads aur orders automatically copy nahi honge.
+**Existing JangraHub update ke liye pehle [IDE-HANDOFF.md](IDE-HANDOFF.md) padhein.** Updated schema deploy karne se pehle Turso migration run karein. Neeche ka initial setup sirf fresh installation ke liye hai.
 
 ## Deployment map
 
 ```text
-JangraHub-Vercel.zip
-    └── GitHub private repo / main
+JangraHub-2027-IDE.zip
+    └── GitHub repo / main
             └── Vercel / Next.js
                  ├── /                      Storefront
                  ├── /admin                 Verified owner account
@@ -18,8 +18,7 @@ JangraHub-Vercel.zip
                  └── /api/webhooks/cashfree  Signed POST
 
 Hostinger hPanel / DNS
-    @       A       <value shown by Vercel for the root domain>
-    www     CNAME   <value shown by Vercel for www>
+    shop    CNAME   <exact target shown by Vercel for shop.kryzo.space>
     TXT             <only if Vercel requests domain verification>
                             │
                             └── HTTPS on Vercel / one primary domain
@@ -101,7 +100,7 @@ npm run build
 npm run dev
 ```
 
-Migrations ki history database mein store hoti hai. Naye database ki first storefront request par sample products add honge. `/admin` mein owner Google account se sign in karein. **Inventory** mein sample products hide ya replace karein. **Settings** mein support email, shipping aur returns edit karein. Default delivery free hai. Courier booking manual hai.
+Migrations ki history database mein store hoti hai. Naye database ki first storefront request par sample products add honge. `/admin` mein owner Google account se sign in karein. **Inventory** mein sample products hide ya replace karein. **Settings** mein support email, shipping aur returns edit karein. Default delivery free hai. Manual AWB entry available hai. Optional Delhivery API ka setup [IDE handoff](IDE-HANDOFF.md#delhivery) mein hai.
 
 ## 4. Hostinger custom domain
 
@@ -129,7 +128,7 @@ Razorpay webhook ke liye separate webhook secret use karein. Cashfree raw reques
 
 - **Test** — `PAYMENT_MODE=test`, matching sandbox credentials aur **Settings → Enable customer orders** off rakhein. Owner test checkout kar sakta hai. Real payment details use na karein. Test orders admin reports aur inventory affect karte hain, isliye testing ke liye separate database rakhein.
 - **Live** — approved live credentials aur live webhook settings set karein, `PAYMENT_MODE=live` karke redeploy karein. Real products aur terms verify karne ke baad **Settings → Enable customer orders and allow search indexing** on karke save karein. Admin mein configured state ka matlab keys present hain. Actual validity gateway dashboard aur successful test se confirm karein.
-- **COD** — live orders enabled hone par bina gateway keys ke bhi COD kaam karta hai. Payment on delivery aur shipping manually handle karein. Missing keys wale online methods checkout mein unavailable rahenge.
+- **COD** — live orders enabled hone par bina gateway keys ke bhi COD kaam karta hai. COD amount discounted total se calculate hota hai. Delhivery booking ya manual AWB use karein. Missing keys wale online methods checkout mein unavailable rahenge.
 - **Verification** — order total aur stock server check karta hai. Browser success ke baad gateway API se payment confirm hoti hai. Agar tab band ho jaaye to signed webhook ya **My orders → Unconfirmed payments → Check status** se recheck kar sakte hain. Payment debit hone par dobara pay karne se pehle status verify karein.
 - **Refunds** — prepaid cancellation automatic refund issue nahi karti. Refund merchant dashboard se process karein. Payment ke time stock unavailable ho gaya to **Payment review** record dikhega. Is case mein fulfilment ya refund manually handle karein.
 - **Search Console** — final domain public hone par `/robots.txt` aur `/sitemap.xml` check karke sitemap submit karein. Preview mode indexing block karta hai.

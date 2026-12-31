@@ -324,7 +324,7 @@ input[type="checkbox"] {
   color: var(--purple);
   border-color: var(--purple);
 }
-.categories a:nth-child(6) img {
+.categories .jh-dept:nth-child(6) > a img {
   mix-blend-mode: multiply;
   clip-path: none;
   border-radius: 0;
@@ -414,7 +414,7 @@ input[type="checkbox"] {
   .categories {
     grid-template-columns: repeat(3, 1fr);
   }
-  .categories a {
+  .categories .jh-dept > a {
     padding: 16px 8px;
   }
   .product-grid {
@@ -607,12 +607,12 @@ input[type="checkbox"] {
   .categories {
     gap: 9px;
   }
-  .categories a {
+  .categories .jh-dept > a {
     border-radius: 11px;
     gap: 9px;
     padding: 13px 2px 11px;
   }
-  .categories a > div,
+  .categories .jh-dept > a > div,
   .categories img {
     height: 18vw;
     max-height: 90px;

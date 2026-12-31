@@ -10,7 +10,7 @@
     "build": "next build --webpack",
     "start": "next start",
     "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate.mjs",
-    "test": "node --experimental-strip-types tests/payments.mjs"
+    "test": "node --experimental-strip-types tests/payments.mjs && node --experimental-strip-types tests/store.mjs"
   },
   "dependencies": {
     "@libsql/client": "0.18.0",

@@ -142,14 +142,14 @@ export async function createRemote(env: Secrets, a: Attempt) {
     return { provider: a.id, token: order.payment_session_id as string };
   }
   const order = await remote(env, a, "", {
-    amount: a.amount * 100,
+    amount: Math.round(a.amount * 100),
     currency: "INR",
     receipt: a.id,
     notes: { store_order: a.id },
   });
   if (
     !/^order_[a-zA-Z0-9]+$/.test(order.id) ||
-    order.amount !== a.amount * 100 ||
+    order.amount !== Math.round(a.amount * 100) ||
     order.currency !== "INR"
   )
     throw Error("Razorpay order mismatch");
@@ -189,7 +189,7 @@ export async function confirmed(
       v.status === "captured" &&
       v.captured === true &&
       v.currency === "INR" &&
-      v.amount === 100 * a.amount &&
+      v.amount === Math.round(a.amount * 100) &&
       !v.amount_refunded &&
       v.id &&
       (!expected || v.id === expected),

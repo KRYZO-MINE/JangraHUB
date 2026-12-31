@@ -1,0 +1,7 @@
+# Brand assets
+
+286 local SVG files in public/catalog. Each department/part/brand has a logo.svg. GPU partners also have a chipset directory. The saved product fields determine the path. Replacing a file at its path updates all matching listings.
+
+Monochrome [Simple Icons](https://simpleicons.org/) v13.21.0 marks for AMD, ASUS, Acer, Apple, Bose, Cooler Master, Corsair, DeepCool, Dell, Elgato, Google, HP, HyperX, Intel, JBL, LG, Lenovo, Logitech, MSI, Motorola, NVIDIA, NZXT, Netgear, Nintendo, OPPO, OnePlus, Razer, Redragon, Samsung, SanDisk, Seagate, Sennheiser, Sony, SteelSeries, TP-Link, Toshiba, Valve, WD, Xiaomi, boAt, vivo. See the included license and disclaimer. All brand marks belong to their owners. Use only in line with their respective guidelines. No endorsement is implied.
+
+Plain text nameplates for 8BitDo, ADATA, AOC, ASRock, Anker, Ant Esports, Antec, Arctic, Belkin, BenQ, Biostar, Blue, Colorful, Cosmic Byte, Crucial, D-Link, EVGA, Fanatec, G.Skill, Gainward, Galax, Gigabyte, Inno3D, JangraHub, Kingston, Lian Li, Maono, Microsoft, Moza, Noctua, Nothing, PNY, POCO, Palit, Portronics, PowerA, PowerColor, REDMAGIC, Rode, Sapphire, Seasonic, Shure, Soundcore, Sparkle, TeamGroup, Thermal Grizzly, Thermaltake, Thrustmaster, UGREEN, XFX, Zotac, realme. These are placeholders for authorised artwork. For any brand, use Admin → Inventory → Brand logos to save an authorised image to Vercel Blob and reuse it across all listings with that brand. A custom upload overrides the manufacturer mark without replacing the chipset mark.

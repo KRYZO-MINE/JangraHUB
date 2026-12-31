@@ -16,8 +16,7 @@ function envVal(suffix: string) {
 function client() {
   const url = envVal("TURSO_DATABASE_URL");
   const authToken = envVal("TURSO_AUTH_TOKEN");
-  if (!url || !authToken)
-    throw Error("Set Turso database variables");
+  if (!url || !authToken) throw Error("Set Turso database variables");
   return (cached ??= createClient({ url, authToken }));
 }
 class Query {

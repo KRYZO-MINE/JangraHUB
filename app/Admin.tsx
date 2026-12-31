@@ -38,8 +38,16 @@ import { api } from "./api-client";
 import { PendingPayments, PaymentBadge } from "./payment-ui";
 import { Brand } from "./brand";
 import "./admin.css";
+import InventoryFields from "./InventoryFields";
+import { CommunityAdmin, Dispatch, BrandLibrary } from "./Operations";
+import { conditionName, partOf, warrantyLabel } from "../lib/parts";
+import type { Review, Member } from "../lib/social";
 type Row = { label: string; n: number };
 type Report = {
+  brandLogos: { brand: string; image: string }[];
+  reviews: Review[];
+  members: Member[];
+  courier: string;
   pending: any[];
   methods: { mode: string; razorpay: boolean; cashfree: boolean };
   orders: Order[];
@@ -62,6 +70,7 @@ const tabs = [
   "Inventory",
   "Customers",
   "Settings",
+  "Community",
 ];
 const icons = [
   LayoutDashboard,
@@ -70,6 +79,7 @@ const icons = [
   Boxes,
   Users,
   Settings2,
+  ShieldCheck,
 ];
 const blank: Product = {
   name: "",
@@ -379,7 +389,13 @@ export default function Admin({ user }: { user: User | null }) {
             "2+ non-cancelled orders",
           ],
         ] as const);
-  const sold = valid.flatMap((o) => o.lines);
+  const sold = valid.flatMap((o) =>
+    o.lines.map((x) => ({
+      ...x,
+      net: x.price * x.qty * (o.coupon === "2027" ? 0.92 : 1),
+    })),
+  );
+  const promoOrders = valid.filter((o) => o.coupon === "2027");
   const byProduct = ranking(
     sold.map((x) => x.name),
     sold.map((x) => x.qty),
@@ -390,7 +406,7 @@ export default function Admin({ user }: { user: User | null }) {
         category(products.find((p) => p.id === x.id)?.category || "")?.name ||
         "Other",
     ),
-    sold.map((x) => x.price * x.qty),
+    sold.map((x) => x.net),
   );
   const searched = orders.filter(
     (o) =>
@@ -408,7 +424,11 @@ export default function Admin({ user }: { user: User | null }) {
           ? p.active && p.stock <= 5
           : filter === "hidden"
             ? !p.active
-            : p.category === filter)),
+            : p.category === filter ||
+              p.condition === filter ||
+              (filter === "used-gpus" &&
+                p.condition === "pre-owned" &&
+                partOf(p)?.id === "gpu"))),
   );
   const buyers = rankingAll(
     orders.filter(
@@ -438,6 +458,7 @@ export default function Admin({ user }: { user: User | null }) {
     const p = {
       ...edit,
       ...Object.fromEntries(f),
+      warranty: Number(f.get("warranty")),
       mrp: Number(f.get("mrp")),
       stock: Number(f.get("stock")),
       price: Number(f.get("price")),
@@ -466,7 +487,11 @@ export default function Admin({ user }: { user: User | null }) {
     send(
       {
         action: "settings",
-        config: { ...Object.fromEntries(f), live: f.has("live") },
+        config: {
+          ...Object.fromEntries(f),
+          live: f.has("live"),
+          campaign: f.has("campaign"),
+        },
       },
       "Store settings saved",
     );
@@ -653,6 +678,25 @@ export default function Admin({ user }: { user: User | null }) {
                     }))}
                   />
                   <Bars name="Popular searches" rows={stats.searches} />
+                  <Bars
+                    name="Sales by condition"
+                    rows={ranking(
+                      sold.map((x) => x.condition || "Legacy"),
+                      sold.map((x) => x.net),
+                    )}
+                    price
+                  />
+                  <div className="panel">
+                    <h3>New Year · 2027</h3>
+                    <p>
+                      {promoOrders.length} orders · {money(sum(promoOrders))}{" "}
+                      after discount
+                    </p>
+                    <p>
+                      {money(promoOrders.reduce((n, o) => n + o.savings, 0))} in
+                      customer savings
+                    </p>
+                  </div>
                   <Bars name="Sessions by device" rows={stats.devices} />
                   <Bars name="Traffic sources" rows={stats.sources} />
                 </>
@@ -692,6 +736,9 @@ export default function Admin({ user }: { user: User | null }) {
                       "PIN",
                       "Status",
                       "Total INR",
+                      "Coupon",
+                      "Discount INR",
+                      "Shipment",
                       "Payment gateway",
                       "Payment reference",
                       "Mode",
@@ -707,6 +754,9 @@ export default function Admin({ user }: { user: User | null }) {
                       o.pin,
                       o.status,
                       o.total,
+                      o.coupon,
+                      o.savings,
+                      o.tracking,
                       o.gateway,
                       o.paymentRef,
                       o.paymode,
@@ -750,14 +800,31 @@ export default function Admin({ user }: { user: User | null }) {
                     {o.lines.map((x) => (
                       <div className="order-item" key={x.id}>
                         <img src={x.image} alt="" />
-                        {x.name} × {x.qty}
+                        <span>
+                          {x.name} × {x.qty}
+                          <small>
+                            {x.condition} {x.warranty}
+                          </small>
+                        </span>
                         <b>{money(x.qty * x.price)}</b>
                       </div>
                     ))}
                     <PaymentBadge order={o} />
                     {o.paymentRef && <p>Transaction · {o.paymentRef}</p>}
-                    {o.tracking && <p>{o.tracking}</p>}
-                    {statuses.indexOf(o.status) >= 0 &&
+                    {o.coupon && (
+                      <p>
+                        Coupon {o.coupon} · saved {money(o.savings)}
+                      </p>
+                    )}
+                    {o.tracking && <p>Shipment · {o.tracking}</p>}
+                    <Dispatch
+                      o={o}
+                      mode={data.courier}
+                      busy={busy}
+                      send={send}
+                    />
+                    {!o.shippingLock &&
+                      statuses.indexOf(o.status) >= 0 &&
                       statuses.indexOf(o.status) < 3 && (
                         <div className="admin-actions">
                           {action ? (
@@ -765,7 +832,7 @@ export default function Admin({ user }: { user: User | null }) {
                               <strong>Mark as {action.toLowerCase()}?</strong>
                               {action === "Shipped" && (
                                 <input
-                                  placeholder="Courier and tracking ID"
+                                  placeholder="Delhivery AWB or courier reference"
                                   value={ref}
                                   maxLength={150}
                                   onChange={(e) => tracking(e.target.value)}
@@ -837,15 +904,7 @@ export default function Admin({ user }: { user: User | null }) {
                 </button>
               </div>
               <div className="formgrid">
-                <label>
-                  Brand
-                  <input
-                    name="brand"
-                    defaultValue={edit.brand}
-                    required
-                    maxLength={45}
-                  />
-                </label>
+                <InventoryFields edit={edit} library={data.brandLogos} />
                 <label>
                   Product name
                   <input
@@ -856,16 +915,7 @@ export default function Admin({ user }: { user: User | null }) {
                     maxLength={120}
                   />
                 </label>
-                <label>
-                  Category
-                  <select name="category" defaultValue={edit.category}>
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+
                 <label>
                   Available units
                   <input
@@ -953,6 +1003,9 @@ export default function Admin({ user }: { user: User | null }) {
                 >
                   <option value="">All products</option>
                   <option value="hidden">Hidden products</option>
+                  <option value="new">New</option>
+                  <option value="pre-owned">Pre-owned</option>
+                  <option value="used-gpus">Pre-owned GPUs</option>
                   <option value="low">Low stock</option>
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -978,6 +1031,10 @@ export default function Admin({ user }: { user: User | null }) {
                         "Brand",
                         "Product",
                         "Category",
+                        "Part",
+                        "Condition",
+                        "Warranty",
+                        "Attributes",
                         "INR",
                         "MRP",
                         "Stock",
@@ -987,6 +1044,10 @@ export default function Admin({ user }: { user: User | null }) {
                         p.brand,
                         p.name,
                         p.category,
+                        partOf(p)?.label || "",
+                        conditionName(p),
+                        warrantyLabel(p),
+                        p.attributes || "",
                         p.price,
                         p.mrp,
                         p.stock,
@@ -998,6 +1059,7 @@ export default function Admin({ user }: { user: User | null }) {
                   Export CSV
                 </button>
               </div>
+              <BrandLibrary library={data.brandLogos} send={send} busy={busy} />
               {!listed.length && <p>No matching products.</p>}
               {listed.map((p) => (
                 <button
@@ -1015,7 +1077,9 @@ export default function Admin({ user }: { user: User | null }) {
                       {p.brand} {p.name}
                     </b>
                     <small>
-                      {category(p.category)?.name}
+                      {conditionName(p)} ·{" "}
+                      {partOf(p)?.label || category(p.category)?.name}{" "}
+                      {warrantyLabel(p) && " · " + warrantyLabel(p)}
                       {!p.active && " · Hidden"}
                     </small>
                   </span>
@@ -1045,6 +1109,7 @@ export default function Admin({ user }: { user: User | null }) {
             ))}
           </div>
         )}
+        {view === 6 && <CommunityAdmin data={data} busy={busy} send={send} />}
         {view === 5 && (
           <form className="panel" onSubmit={saveConfig}>
             <h2>Store settings</h2>
@@ -1069,7 +1134,8 @@ export default function Admin({ user }: { user: User | null }) {
                 />
               </label>
               <label className="span">
-                Return policy
+                Additional return instructions · shown after the 48-hour return
+                and five-day replacement terms
                 <textarea
                   name="returns"
                   required
@@ -1079,6 +1145,18 @@ export default function Admin({ user }: { user: User | null }) {
                 />
               </label>
             </div>
+            <h3>Shipping & offers</h3>
+            <p>
+              Delhivery · {data.courier} mode. Manage AWBs in confirmed orders.
+            </p>
+            <label className="inline check">
+              <input
+                type="checkbox"
+                name="campaign"
+                defaultChecked={config.campaign}
+              />
+              New Year sale · 8% off with code 2027, including COD
+            </label>
             <h3>Payments</h3>
             <p>
               Cash on delivery is available.{" "}

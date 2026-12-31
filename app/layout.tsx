@@ -1,6 +1,9 @@
 import "./globals.css";
 import "./payments.css";
-export const metadata = { icons: { icon: "/favicon.svg" } };
+export const metadata = {
+  verification: { google: "2LecucNVNKrMQbh2KG1WCOu5Ufpftvo6tl7XEaTKreU" },
+  icons: { icon: "/favicon.svg" },
+};
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en-IN">
@@ -9,3 +12,4 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   );
 }
 import "./store.css";
+import "./upgrade.css";

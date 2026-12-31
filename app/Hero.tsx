@@ -6,8 +6,29 @@ import {
   Gamepad2,
   Cpu,
   Smartphone,
+  Gift,
 } from "lucide-react";
-const slides = [
+const banners = [
+  {
+    img: "preowned",
+    icon: Cpu,
+    tag: "Pre-owned GPUs",
+    a: "More frames.",
+    b: "Less spend.",
+    desc: "Pre-owned graphics cards · 2–3 month warranty",
+    cta: "Shop Pre-owned GPUs",
+    link: "/pre-owned-gpu",
+  },
+  {
+    img: "ny2027",
+    icon: Gift,
+    tag: "New Year sale",
+    a: "New year.",
+    b: "8% off.",
+    desc: "Use code 2027 at checkout. Includes COD.",
+    cta: "Shop the sale",
+    link: "/shop",
+  },
   {
     img: "hero",
     icon: Gamepad2,
@@ -16,7 +37,7 @@ const slides = [
     b: "Limits.",
     desc: "Controllers, headsets & gear for your next win.",
     cta: "Shop Gaming Gear",
-    link: "gaming-gear",
+    link: "/category/gaming-gear",
   },
   {
     img: "power",
@@ -26,20 +47,21 @@ const slides = [
     b: "Build.",
     desc: "Upgrade your rig with GPUs, processors & more.",
     cta: "Shop PC Parts",
-    link: "pc-components",
+    link: "/category/pc-components",
   },
   {
-    img: "mobile",
+    img: "redmagic",
     icon: Smartphone,
-    tag: "Smartphones",
-    a: "Make Every",
-    b: "Shot Count.",
-    desc: "Discover 5G phones from Apple, Samsung & OnePlus.",
+    tag: "REDMAGIC",
+    a: "Gaming.",
+    b: "Unplugged.",
+    desc: "Explore REDMAGIC and more gaming phones.",
     cta: "Shop Phones",
-    link: "smartphones",
+    link: "/category/smartphones",
   },
 ];
-export default function Hero() {
+export default function Hero({ campaign }: { campaign: boolean }) {
+  const slides = banners.filter((b) => campaign || b.img !== "ny2027");
   const [index, set] = useState(0),
     touch = useRef(0),
     s = slides[index];
@@ -47,7 +69,7 @@ export default function Hero() {
     set((index + dir + slides.length) % slides.length);
   return (
     <section
-      className={"hero hero" + index}
+      className={"hero hero-" + s.img + (s.img === "power" ? " hero1" : "")}
       aria-label="Featured collections"
       aria-roledescription="carousel"
       onTouchStart={(e) => (touch.current = e.touches[0].clientX)}
@@ -79,7 +101,7 @@ export default function Hero() {
           <span>{s.b}</span>
         </h1>
         <p>{s.desc}</p>
-        <a className="btn hero-cta" href={"/category/" + s.link}>
+        <a className="btn hero-cta" href={s.link}>
           {s.cta}
         </a>
       </div>

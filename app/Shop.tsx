@@ -44,9 +44,32 @@ import {
 import { Brand } from "./brand";
 import { Compare, Guide } from "./comparison";
 import Hero from "./Hero";
+import {
+  parts,
+  partOf,
+  gpu,
+  used,
+  conditionName,
+  warrantyLabel,
+} from "../lib/parts";
+import { collection, gpuInfo } from "../lib/collections";
+import { quote, couponCode } from "../lib/promo";
+import type { Member, Review } from "../lib/social";
+import {
+  Community,
+  ProductIdentity,
+  Reviews,
+  Details,
+  Policy,
+  GpuGuide,
+  DealStrip,
+  Coupon,
+} from "./ShopExtras";
 import { api, track, session } from "./api-client";
 type Cart = Record<string, number>;
 type Props = {
+  members: Member[];
+  reviews: Review[];
   path: string;
   products: Product[];
   config: Settings;
@@ -153,10 +176,24 @@ function Qty({
     </div>
   );
 }
-export default function Shop({ path, products, config, user }: Props) {
+export default function Shop({
+  path,
+  products,
+  config,
+  user,
+  reviews,
+  members,
+}: Props) {
   const [, section, key] = path.split("/"),
-    current = products.find((p) => p.id === key),
-    cat = category(current?.category || key);
+    current =
+      section === "product" ? products.find((p) => p.id === key) : undefined,
+    group = collection(section),
+    cat = category(group.graphics ? "pc-components" : current?.category || key);
+  const [part, type] = useState(""),
+    [chip, setChip] = useState(""),
+    [memory, setMemory] = useState(""),
+    [condition, setCondition] = useState("");
+  const usedCards = products.filter((p) => gpu(p) && used(p));
   const [menu, show] = useState(""),
     [term, query] = useState(""),
     [notice, notify] = useState(""),
@@ -175,6 +212,16 @@ export default function Shop({ path, products, config, user }: Props) {
   const lines = products.filter((p) => cart[p.id] > 0);
   const count = lines.reduce((sum, p) => sum + cart[p.id], 0),
     total = lines.reduce((sum, p) => sum + p.price * cart[p.id], 0);
+  const [savedCode, setCode] = useSaved("jh-coupon", "");
+  const {
+    coupon,
+    savings,
+    total: payable,
+  } = quote(
+    total,
+    config.campaign && savedCode === couponCode ? savedCode : "",
+    config.campaign,
+  );
   const problem = lines.some((p) => p.stock < cart[p.id]);
   function toast(s: string) {
     notify(s);
@@ -288,7 +335,7 @@ export default function Shop({ path, products, config, user }: Props) {
             {heartBtn(p)}
           </div>
           <div className="product-copy">
-            <small>{p.brand}</small>
+            <ProductIdentity p={p} />
             <a className="product-title" href={productLink(p)}>
               {p.name}
             </a>
@@ -314,6 +361,11 @@ export default function Shop({ path, products, config, user }: Props) {
         <Box size={19} />
         All products
       </a>
+      <a className="accent" href="/pre-owned-gpu">
+        Pre-owned GPUs
+      </a>
+      <a href="/new-gpu">New GPUs</a>
+      <a href="/community">Brands & creators</a>
       {categories.map((c) => (
         <a key={c.id} href={"/category/" + c.id}>
           <img src={imagePath(c.img)} alt="" />
@@ -374,6 +426,10 @@ export default function Shop({ path, products, config, user }: Props) {
           </a>
           <div>
             <a href={productLink(p)}>{full(p)}</a>
+            <small className="jh-line">
+              {conditionName(p)}{" "}
+              {warrantyLabel(p) && " · " + warrantyLabel(p) + " warranty"}
+            </small>
             <strong>{money(cart[p.id] * p.price)}</strong>
             <Qty qty={cart[p.id]} set={(n) => change(p, n)} limit={p.stock} />
             {cart[p.id] > p.stock && (
@@ -402,8 +458,13 @@ export default function Shop({ path, products, config, user }: Props) {
       <div className="row">
         Shipping <b>Free</b>
       </div>
+      {!!savings && (
+        <div className="row good">
+          2027 · 8% off <b>−{money(savings)}</b>
+        </div>
+      )}
       <div className="row">
-        Total <b>{money(total)}</b>
+        Total <b>{money(payable)}</b>
       </div>
     </div>
   );
@@ -414,10 +475,16 @@ export default function Shop({ path, products, config, user }: Props) {
         : section === "wishlist"
           ? products.filter((p) => saved.includes(p.id))
           : cat
-            ? products.filter((p) => p.category === cat.id)
+            ? products.filter((p) => p.category === cat.id && group.matches(p))
             : products.filter((p) => match(p, search));
+    const showGpu = group.graphics || part === "gpu";
+    const gpuProducts = base.filter(gpu);
     const filtered = base.filter(
       (p) =>
+        (!part || partOf(p)?.id === part) &&
+        (!condition || p.condition === condition) &&
+        (!chip || gpuInfo(p).chip === chip) &&
+        (!memory || gpuInfo(p).memory === memory) &&
         (!brand || brand === p.brand) &&
         (!filter || p.category === filter) &&
         (!stock || p.stock > 0) &&
@@ -434,7 +501,11 @@ export default function Shop({ path, products, config, user }: Props) {
               : a.name.localeCompare(b.name),
       );
     const title =
-      cat?.name ||
+      (group.graphics
+        ? group.title
+        : cat
+          ? [group.label, cat.name].filter(Boolean).join(" ")
+          : "") ||
       (
         {
           deals: "Today's Deals",
@@ -444,6 +515,10 @@ export default function Shop({ path, products, config, user }: Props) {
       )[section] ||
       "All Products";
     function clear() {
+      type("");
+      setMemory("");
+      setChip("");
+      setCondition("");
       choose("");
       setFilter("");
       available(false);
@@ -459,17 +534,115 @@ export default function Shop({ path, products, config, user }: Props) {
         </div>
         <h1>{title}</h1>
         <p>
-          {cat?.desc ||
+          {(group.graphics ? group.description : cat?.desc) ||
             (section === "deals"
               ? "Save 20% or more on selected products."
               : "")}
         </p>
+
+        {group.graphics && config.campaign && <DealStrip />}
+        {cat && (
+          <div className="jh-types">
+            <div className="jh-segment">
+              {[
+                ["category", "All"],
+                ["new", "New"],
+                ["pre-owned", "Pre-owned"],
+              ].map(([s, title]) => (
+                <a
+                  key={s}
+                  aria-current={
+                    s === (group.condition || "category") ? "page" : undefined
+                  }
+                  href={
+                    group.graphics && s !== "category"
+                      ? "/" + s + "-gpu"
+                      : "/" + s + "/" + cat.id
+                  }
+                >
+                  {group.graphics && s === "category" ? "PC parts" : title}
+                </a>
+              ))}
+            </div>
+            {cat.id === "pc-components" && !group.graphics && (
+              <div className="jh-jump">
+                <a href="/pre-owned-gpu">Pre-owned GPUs ↗</a>
+                <a href="/new-gpu">New GPUs ↗</a>
+              </div>
+            )}
+            {!group.graphics &&
+              parts.filter((t) => t.dept === cat.id).length > 1 && (
+                <div className="jh-chips">
+                  <button aria-pressed={!part} onClick={clear}>
+                    All types
+                  </button>
+                  {parts
+                    .filter((t) => t.dept === cat.id)
+                    .map((t) => (
+                      <button
+                        aria-pressed={part === t.id}
+                        key={t.id}
+                        onClick={() => {
+                          clear();
+                          type(t.id);
+                        }}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                </div>
+              )}
+          </div>
+        )}
         {section === "wishlist" && !base.length ? (
           <Empty label="Your wishlist is empty" />
         ) : (
           <>
             <div className="filters">
               <SlidersHorizontal size={19} />
+              {!cat && (
+                <select
+                  aria-label="Condition"
+                  value={condition}
+                  onChange={(e) => setCondition(e.target.value)}
+                >
+                  <option value="">All conditions</option>
+                  <option value="new">New</option>
+                  <option value="pre-owned">Pre-owned</option>
+                </select>
+              )}
+              {showGpu && (
+                <>
+                  <select
+                    aria-label="Chipset"
+                    value={chip}
+                    onChange={(e) => setChip(e.target.value)}
+                  >
+                    <option value="">All chipsets</option>
+                    {["NVIDIA", "AMD", "Intel"].map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="VRAM"
+                    value={memory}
+                    onChange={(e) => setMemory(e.target.value)}
+                  >
+                    <option value="">Any VRAM</option>
+                    {[
+                      ...new Set(
+                        gpuProducts
+                          .map((p) => gpuInfo(p).memory)
+                          .filter(Boolean),
+                      ),
+                    ]
+                      .sort((a, b) => parseInt(a) - parseInt(b))
+                      .map((c) => (
+                        <option key={c}>{c}</option>
+                      ))}
+                  </select>
+                </>
+              )}
               {!cat && (
                 <select
                   aria-label="Filter by category"
@@ -490,9 +663,17 @@ export default function Shop({ path, products, config, user }: Props) {
                 onChange={(e) => choose(e.target.value)}
               >
                 <option value="">All brands</option>
-                {[...new Set(base.map((p) => p.brand))].sort().map((b) => (
-                  <option key={b}>{b}</option>
-                ))}
+                {[
+                  ...new Set(
+                    base
+                      .filter((p) => !part || partOf(p)?.id === part)
+                      .map((p) => p.brand),
+                  ),
+                ]
+                  .sort()
+                  .map((b) => (
+                    <option key={b}>{b}</option>
+                  ))}
               </select>
               <input
                 aria-label="Maximum price"
@@ -531,21 +712,46 @@ export default function Shop({ path, products, config, user }: Props) {
             {filtered.length ? (
               cards(filtered)
             ) : (
-              <Empty label="No products found">
+              <Empty
+                label={
+                  group.graphics && !base.length
+                    ? "No " +
+                      group.label.toLowerCase() +
+                      " GPUs listed right now"
+                    : "No products found"
+                }
+              >
                 {base.length ? (
                   <button className="btn" onClick={clear}>
                     Clear filters
                   </button>
                 ) : (
-                  <a href="/shop" className="btn">
-                    Browse all products
+                  <a
+                    href={
+                      group.graphics
+                        ? group.pre
+                          ? "/new-gpu"
+                          : "/pre-owned-gpu"
+                        : "/shop"
+                    }
+                    className="btn"
+                  >
+                    {group.graphics
+                      ? group.pre
+                        ? "Browse new GPUs"
+                        : "Browse pre-owned GPUs"
+                      : "Browse all products"}
                   </a>
                 )}
               </Empty>
             )}
           </>
         )}
-        {cat && <Guide id={cat.id} />}
+        {group.graphics ? (
+          <GpuGuide pre={group.pre} />
+        ) : (
+          cat && <Guide id={cat.id} />
+        )}
       </section>
     );
   }
@@ -568,7 +774,7 @@ export default function Shop({ path, products, config, user }: Props) {
             {heartBtn(p)}
           </div>
           <div className="detail-text">
-            <small>{p.brand}</small>
+            <ProductIdentity p={p} />
             <h1>{p.name}</h1>
             <div className="inline">
               <Price p={p} />
@@ -577,6 +783,14 @@ export default function Shop({ path, products, config, user }: Props) {
               )}
             </div>
             <p>{p.description}</p>
+            {gpu(p) && (
+              <a
+                className="link"
+                href={used(p) ? "/pre-owned-gpu" : "/new-gpu"}
+              >
+                All {conditionName(p).toLowerCase()} graphics cards →
+              </a>
+            )}
             <ul className="specs">
               {p.specs.split("|").map((s) => (
                 <li key={s}>{s.trim()}</li>
@@ -606,19 +820,28 @@ export default function Shop({ path, products, config, user }: Props) {
               Free shipping <Wallet size={19} />
               Cash on delivery
             </div>
+            <Details p={p} />
             <Compare
               product={p}
               options={products.filter(
-                (v) => v.category === p.category && v.id !== p.id,
+                (v) =>
+                  v.category === p.category &&
+                  v.id !== p.id &&
+                  (!gpu(p) || gpu(v)),
               )}
             />
             <details>
               <summary>Shipping & returns</summary>
               <p>{config.shipping}</p>
+              <Policy />
               <p>{config.returns}</p>
+              <a href="/help" className="link">
+                Contact support
+              </a>
             </details>
           </div>
         </div>
+        <Reviews rows={reviews} product={p.id} signed={!!user} />
         {related.length > 0 && (
           <>
             <SectionHead title="You may also like" />
@@ -759,6 +982,9 @@ export default function Shop({ path, products, config, user }: Props) {
               )}
             </div>
             <i />
+            <a className="accent jh-nav" href="/pre-owned-gpu">
+              Pre-owned GPUs
+            </a>
             {categories.map((c) => (
               <a
                 key={c.id}
@@ -778,7 +1004,18 @@ export default function Shop({ path, products, config, user }: Props) {
       <main className="wrap">
         {path === "/" ? (
           <>
-            <Hero />
+            <Hero campaign={config.campaign} />
+            {config.campaign && <DealStrip />}
+            {usedCards.length > 0 && (
+              <section>
+                <SectionHead
+                  title="Pre-owned graphics cards"
+                  link="/pre-owned-gpu"
+                  label="All GPUs"
+                />
+                {cards(usedCards.slice(0, 4))}
+              </section>
+            )}
             <section>
               <SectionHead
                 title="Shop by Category"
@@ -787,18 +1024,28 @@ export default function Shop({ path, products, config, user }: Props) {
               />
               <div className="categories">
                 {categories.map((c) => (
-                  <a key={c.id} href={"/category/" + c.id}>
-                    <div>
-                      <img src={imagePath(c.img)} alt="" />
+                  <div className="jh-dept" key={c.id}>
+                    <a href={"/category/" + c.id}>
+                      <div>
+                        <img src={imagePath(c.img)} alt="" />
+                      </div>
+                      <b>{c.name}</b>
+                    </a>
+                    <div className="jh-split">
+                      <a href={"/new/" + c.id}>New</a>
+                      <a href={"/pre-owned/" + c.id}>Pre-owned</a>
                     </div>
-                    <b>{c.name}</b>
-                  </a>
+                  </div>
                 ))}
               </div>
             </section>
             <section>
               <SectionHead title="Featured Products" link="/shop" />
-              {cards(products.slice(0, 8))}
+              {cards(
+                products
+                  .filter((p) => !usedCards.slice(0, 4).includes(p))
+                  .slice(0, 8),
+              )}
             </section>
             {deals.length > 0 && (
               <section>
@@ -817,15 +1064,47 @@ export default function Shop({ path, products, config, user }: Props) {
                 )}
               </section>
             )}
+            <section className="jh-hub">
+              <div>
+                <h2>New or pre-owned GPU?</h2>
+                <p>
+                  Compare graphics cards at JangraHub by chipset, video memory
+                  and price. Check the listed warranty and the space inside your
+                  case before ordering.
+                </p>
+              </div>
+              <div className="jh-jump">
+                <a href="/pre-owned-gpu">Pre-owned GPUs · 2–3 months ↗</a>
+                <a href="/new-gpu">New GPUs · 1–3 years ↗</a>
+              </div>
+            </section>
           </>
+        ) : section === "community" ? (
+          <Community members={members} support={config.support} />
         ) : current ? (
           detail(current)
         ) : section === "orders" ? (
           <Orders user={user} />
         ) : section === "checkout" ? (
           <Checkout
-            {...{ user, config, lines, cart, summary, bag, ready, problem }}
-            clear={() => saveCart({})}
+            {...{
+              user,
+              config,
+              lines,
+              cart,
+              summary,
+              bag,
+              ready,
+              problem,
+              coupon,
+              savings,
+              setCode,
+              payable,
+            }}
+            clear={() => {
+              setCode("");
+              saveCart({});
+            }}
           />
         ) : ["help", "privacy"].includes(section) ? (
           <Help config={config} privacy={section === "privacy"} />
@@ -842,6 +1121,8 @@ export default function Shop({ path, products, config, user }: Props) {
             </div>
             <div>
               <b>Shop</b>
+              <a href="/pre-owned-gpu">Pre-owned GPUs</a>
+              <a href="/new-gpu">New GPUs</a>
               {categories.slice(0, 3).map((c) => (
                 <a key={c.id} href={"/category/" + c.id}>
                   {c.name}
@@ -850,6 +1131,7 @@ export default function Shop({ path, products, config, user }: Props) {
             </div>
             <div>
               <b>Explore</b>
+              <a href="/community">Brands & creators</a>
               {categories.slice(3).map((c) => (
                 <a key={c.id} href={"/category/" + c.id}>
                   {c.name}
@@ -888,6 +1170,9 @@ export default function Shop({ path, products, config, user }: Props) {
           {lines.length ? (
             <>
               <div className="bag-items">{bag}</div>
+              {config.campaign && (
+                <Coupon code={coupon} set={setCode} savings={savings} />
+              )}
               {summary}
               <button
                 disabled={problem}

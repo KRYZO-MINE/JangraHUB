@@ -5,6 +5,7 @@ import {
   settings,
   orderList,
   analysis,
+  brandLogos,
 } from "../../../lib/db";
 import { env } from "../../../lib/runtime";
 import { category, slug, statuses } from "../../../lib/catalog";
@@ -14,6 +15,16 @@ import {
   paymentMethods,
   verify,
 } from "../../../lib/payment-store";
+import { quote } from "../../../lib/promo";
+import {
+  parts,
+  fieldsFor,
+  conditionName,
+  warrantyLabel,
+  partners,
+} from "../../../lib/parts";
+import { book, courierMode } from "../../../lib/delhivery";
+import { reviews, members } from "../../../lib/social";
 import { z } from "zod";
 export const dynamic = "force-dynamic";
 function reply(data: unknown, status = 200) {
@@ -31,6 +42,19 @@ const item = z
   .object({
     name: str(120, 2),
     brand: str(45),
+    part: id,
+    condition: z.enum(["new", "pre-owned"]),
+    warranty: z.number().int().min(0).max(120),
+    attributes: str(5500)
+      .transform((s, ctx) => {
+        try {
+          return JSON.parse(s);
+        } catch {
+          ctx.addIssue({ code: "custom", message: "Invalid details" });
+          return z.NEVER;
+        }
+      })
+      .pipe(z.record(str(65), str(160, 0))),
     category: str(30).refine((x) => !!category(x)),
     image: str(170).regex(/^\/(images|media)\/[a-z0-9.-]+$/),
     description: str(2500, 8),
@@ -43,6 +67,7 @@ const item = z
   })
   .refine((x) => x.mrp >= x.price);
 const checkout = z.object({
+  coupon: str(15, 0).default(""),
   requestId: z.string().uuid(),
   gateway: z.enum(["cod", "razorpay", "cashfree"]).default("cod"),
   customer: str(75, 2),
@@ -92,6 +117,10 @@ export async function GET(req: Request) {
     products,
     stats,
     config,
+    brandLogos: await brandLogos(),
+    reviews: await reviews(),
+    members: await members(),
+    courier: courierMode(),
     pending: await pending(null),
     methods: paymentMethods(config.live, true),
   });
@@ -146,6 +175,39 @@ export async function POST(req: Request) {
       return reply({ ok: true });
     }
     if (!u) return no();
+    if (body.action === "review") {
+      const r = z
+        .object({
+          product: id,
+          rating: z.number().int().min(1).max(5),
+          body: str(1200, 8),
+          author: str(40, 2),
+        })
+        .parse(body);
+      const saved = await d
+        .prepare(
+          "INSERT OR IGNORE INTO reviews(id,product,owner,author,rating,body,created) SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM orders o,json_each(o.lines) l WHERE o.owner=? AND o.status='Delivered' AND json_extract(l.value,'$.id')=? AND ((o.gateway='cod' AND o.paymode='') OR o.paymode='live')) AND EXISTS(SELECT 1 FROM products WHERE id=? AND active=1)",
+        )
+        .bind(
+          crypto.randomUUID(),
+          r.product,
+          u.uid,
+          r.author,
+          r.rating,
+          r.body,
+          Date.now(),
+          u.uid,
+          r.product,
+          r.product,
+        )
+        .run();
+      if (!saved.meta.changes)
+        return fail(
+          "One review per product is allowed after delivery to your account.",
+          409,
+        );
+      return reply({ ok: true });
+    }
     if (body.action === "verify") {
       const id = str(30).parse(body.id);
       try {
@@ -159,7 +221,7 @@ export async function POST(req: Request) {
     }
     if (body.action === "order") {
       const form = checkout.parse(body);
-      const live = (await settings()).live;
+      const { live, campaign } = await settings();
       const available = paymentMethods(live, u.admin);
       if (!live && !u.admin)
         return fail("The store is in preview. Orders are paused.", 403);
@@ -208,6 +270,8 @@ export async function POST(req: Request) {
           id: p.id,
           price: p.price,
           name: p.brand + " " + p.name,
+          condition: conditionName(p),
+          warranty: warrantyLabel(p),
           qty: x.qty,
           image: p.image,
         });
@@ -216,7 +280,13 @@ export async function POST(req: Request) {
           "JH-" +
           crypto.randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase(),
         now = Date.now();
-      const total = lines.reduce((s, x) => s + x.qty * x.price, 0);
+      const subtotal = lines.reduce((s, x) => s + x.qty * x.price, 0);
+      if (form.coupon && (!campaign || form.coupon !== "2027"))
+        return fail(
+          "This coupon is unavailable. Remove it and try again.",
+          409,
+        );
+      const { coupon, savings, total } = quote(subtotal, form.coupon, campaign);
       if (form.gateway !== "cod") {
         const { customer, address, city, state, pin, phone, session } = form;
         try {
@@ -240,6 +310,8 @@ export async function POST(req: Request) {
                 pin,
                 phone,
                 session,
+                coupon,
+                savings,
                 lines,
                 email: u.email,
               }),
@@ -263,7 +335,7 @@ export async function POST(req: Request) {
         ),
         d
           .prepare(
-            "INSERT INTO orders(id,owner,customer,email,phone,address,city,state,pin,lines,total,created,requestId) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO orders(id,owner,customer,email,phone,address,city,state,pin,lines,total,created,requestId,coupon,savings,paymode) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
           )
           .bind(
             order,
@@ -279,6 +351,9 @@ export async function POST(req: Request) {
             total,
             now,
             form.requestId,
+            coupon,
+            savings,
+            available.mode,
           ),
         d
           .prepare("INSERT INTO events VALUES(?,?,'purchase',?,'','')")
@@ -292,7 +367,9 @@ export async function POST(req: Request) {
           .enum(["Confirmed", "Shipped", "Delivered", "Cancelled"])
           .parse(body.status);
       const order = await d
-        .prepare("SELECT status,owner,lines,tracking FROM orders WHERE id=?")
+        .prepare(
+          "SELECT status,owner,lines,tracking FROM orders WHERE id=? AND shippingLock=0",
+        )
         .bind(code)
         .first<{
           status: string;
@@ -317,7 +394,7 @@ export async function POST(req: Request) {
           ? JSON.parse(order.lines).map((x: any) =>
               d
                 .prepare(
-                  "UPDATE products SET stock=stock+?,revision=revision+1 WHERE id=? AND EXISTS(SELECT 1 FROM orders WHERE id=? AND status=?)",
+                  "UPDATE products SET stock=stock+?,revision=revision+1 WHERE id=? AND EXISTS(SELECT 1 FROM orders WHERE id=? AND status=? AND shippingLock=0)",
                 )
                 .bind(x.qty, x.id, code, order.status),
             )
@@ -330,7 +407,7 @@ export async function POST(req: Request) {
         ...updates,
         d
           .prepare(
-            "UPDATE orders SET status=?,tracking=? WHERE id=? AND status=?",
+            "UPDATE orders SET status=?,tracking=? WHERE id=? AND status=? AND shippingLock=0",
           )
           .bind(status, tracking, code, order.status),
       ]);
@@ -339,8 +416,192 @@ export async function POST(req: Request) {
       return reply({ ok: true });
     }
     if (!u.admin) return no();
+    if (body.action === "brandLogo") {
+      const brand = str(45).parse(body.brand);
+      const image = z
+        .string()
+        .regex(/^\/media\/[a-f0-9-]+\.(png|webp|jpg)$/)
+        .or(z.literal(""))
+        .parse(body.image);
+      if (image)
+        await d
+          .prepare(
+            "INSERT INTO brand_logos(brand,image) VALUES (?,?) ON CONFLICT(brand) DO UPDATE SET image=excluded.image",
+          )
+          .bind(brand, image)
+          .run();
+      else
+        await d
+          .prepare("DELETE FROM brand_logos WHERE brand=?")
+          .bind(brand)
+          .run();
+      return reply({ ok: true });
+    }
+    if (body.action === "moderate") {
+      const change = await d
+        .prepare("UPDATE reviews SET state=? WHERE id=?")
+        .bind(
+          z.enum(["published", "hidden"]).parse(body.state),
+          id.parse(body.id),
+        )
+        .run();
+      return change.meta.changes
+        ? reply({ ok: true })
+        : fail("Review not found", 404);
+    }
+    if (body.action === "feature") {
+      const r = z
+        .object({
+          orderId: str(30),
+          name: str(80, 2),
+          kind: z.enum(["Brand", "Creator"]),
+          consent: z.literal(true),
+          link: str(260, 0)
+            .url()
+            .refine(
+              (s) =>
+                /^https:\/\//i.test(s) &&
+                !new URL(s).username &&
+                !new URL(s).password,
+            )
+            .or(z.literal("")),
+        })
+        .parse(body);
+      const saved = await d
+        .prepare(
+          "INSERT OR IGNORE INTO community(id,orderId,kind,name,link,created,consentBy) SELECT ?,id,?,?,?,?,? FROM orders WHERE id=? AND status='Delivered' AND ((gateway='cod' AND paymode='') OR paymode='live')",
+        )
+        .bind(
+          crypto.randomUUID(),
+          r.kind,
+          r.name,
+          r.link,
+          Date.now(),
+          u.uid,
+          r.orderId,
+        )
+        .run();
+      return saved.meta.changes
+        ? reply({ ok: true })
+        : fail(
+            "Choose a delivered purchase that has not already been featured.",
+            409,
+          );
+    }
+    if (body.action === "unfeature") {
+      await d
+        .prepare("DELETE FROM community WHERE id=?")
+        .bind(id.parse(body.id))
+        .run();
+      return reply({ ok: true });
+    }
+    if (body.action === "reconcile") {
+      const r = z
+        .object({
+          id: str(30),
+          checked: z.literal(true),
+          awb: z.string().regex(/^(?:\d{6,24})?$/),
+        })
+        .parse(body);
+      const saved = await d
+        .prepare(
+          "UPDATE orders SET shippingLock=0, tracking=?,status=? WHERE id=? AND shippingLock>0 AND shippingLock<unixepoch()-60 AND status='Confirmed' AND tracking=''",
+        )
+        .bind(r.awb, r.awb ? "Shipped" : "Confirmed", r.id)
+        .run();
+      return saved.meta.changes
+        ? reply({ ok: true })
+        : fail("Refresh this order.", 409);
+    }
+    if (body.action === "ship") {
+      const dim = z.number().positive().max(500);
+      const box = z
+        .object({
+          id: str(30),
+          weight: z.number().int().positive().max(50000),
+          length: dim,
+          height: dim,
+          width: dim,
+          mode: z.enum(["live", "test"]),
+          confirmed: z.literal(true),
+        })
+        .parse(body);
+      const mode = courierMode();
+      if (
+        mode === "manual" ||
+        mode !== box.mode ||
+        (mode === "live") !== (await settings()).live
+      )
+        return fail(
+          "Use test shipping in preview and live shipping for customer orders. Check Settings.",
+        );
+      const order = await d
+        .prepare(
+          "SELECT * FROM orders WHERE id=? AND status='Confirmed' AND tracking='' AND shippingLock=0",
+        )
+        .bind(box.id)
+        .first<
+          Omit<import("../../../lib/catalog").Order, "lines"> & {
+            lines: string;
+          }
+        >();
+      if (!order || (order.paymode && order.paymode !== mode))
+        return fail(
+          "Check order status and payment mode before shipping.",
+          409,
+        );
+      const lock = await d
+        .prepare(
+          "UPDATE orders SET shippingLock=unixepoch() WHERE id=? AND status='Confirmed' AND tracking='' AND shippingLock=0",
+        )
+        .bind(box.id)
+        .run();
+      if (!lock.meta.changes) return fail("Shipment already in progress.", 409);
+      try {
+        const awb = await book(
+          { ...order, lines: JSON.parse(order.lines) },
+          box,
+          mode,
+        );
+        const saved = await d
+          .prepare(
+            "UPDATE orders SET status='Shipped',tracking=?,shippingLock=0 WHERE id=? AND status='Confirmed' AND shippingLock>0",
+          )
+          .bind(mode === "test" ? "TEST " + awb : awb, box.id)
+          .run();
+        if (!saved.meta.changes) throw Error();
+        return reply({ ok: true });
+      } catch {
+        return fail(
+          "AWB unconfirmed. Refresh and check Delhivery One for this order ID before reconciling. Do not rebook yet.",
+          502,
+        );
+      }
+    }
     if (body.action === "save") {
       const p = item.parse(body.product);
+      const t = parts.find((t) => t.dept === p.category && t.id === p.part);
+      if (!t) return fail("Choose a matching product type.");
+      const isUsed = p.condition === "pre-owned";
+      const keys = fieldsFor(t, p.brand, p.attributes, isUsed);
+      if (Object.keys(p.attributes).some((k) => !Object.hasOwn(keys, k)))
+        return fail("Check your product specifications.");
+      if (
+        p.part === "gpu" &&
+        (!(isUsed ? [2, 3] : [12, 24, 36]).includes(p.warranty) ||
+          !Object.hasOwn(partners, p.attributes.Chipset))
+      )
+        return fail("Choose a GPU chipset and valid warranty.");
+      if (
+        p.part === "cpu" &&
+        (!t.brands.includes(p.brand) ||
+          !p.attributes.Generation ||
+          !p.attributes.Family ||
+          !p.attributes.Suffix)
+      )
+        return fail(
+          "Select the CPU manufacturer, generation, family and suffix.",
+        );
       const values = [
         p.name,
         p.brand,
@@ -352,11 +613,15 @@ export async function POST(req: Request) {
         p.mrp,
         p.stock,
         p.active,
+        p.part,
+        p.condition,
+        p.warranty,
+        JSON.stringify(p.attributes),
       ];
       if (body.product.id) {
         const out = await d
           .prepare(
-            "UPDATE products SET name=?,brand=?,category=?,image=?,description=?,specs=?,price=?,mrp=?,stock=?,active=?,revision=revision+1 WHERE id=? AND revision=?",
+            "UPDATE products SET name=?,brand=?,category=?,image=?,description=?,specs=?,price=?,mrp=?,stock=?,active=?,part=?,condition=?,warranty=?,attributes=?,revision=revision+1 WHERE id=? AND revision=?",
           )
           .bind(...values, id.parse(body.product.id), p.revision)
           .run();
@@ -367,7 +632,7 @@ export async function POST(req: Request) {
           slug(p.brand + " " + p.name) + "-" + crypto.randomUUID().slice(0, 6);
         await d
           .prepare(
-            "INSERT INTO products(name,brand,category,image,description,specs,price,mrp,stock,active,id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO products(name,brand,category,image,description,specs,price,mrp,stock,active,part,condition,warranty,attributes,id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
           )
           .bind(...values, key)
           .run();
@@ -378,6 +643,7 @@ export async function POST(req: Request) {
       const config = z
         .object({
           live: z.boolean(),
+          campaign: z.boolean().default(true),
           support: z.string().trim().max(160).email().or(z.literal("")),
           shipping: str(1500, 8),
           returns: str(1500, 8),

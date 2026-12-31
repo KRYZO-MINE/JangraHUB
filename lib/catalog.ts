@@ -3,7 +3,7 @@ export const categories = [
     id: "pc-components",
     name: "PC Components",
     img: "gpu",
-    desc: "Build or upgrade your gaming PC with graphics cards, Ryzen processors, RGB RAM and NVMe SSDs.",
+    desc: "Build or upgrade your gaming PC with GPUs, CPUs, motherboards, RAM, SSDs, cases, power supplies and cooling.",
   },
   {
     id: "gaming-gear",
@@ -38,6 +38,11 @@ export const categories = [
 ];
 export const category = (id: string) => categories.find((c) => c.id === id);
 export type Product = {
+  brandLogo?: string;
+  part?: string;
+  condition?: string;
+  warranty?: number;
+  attributes?: string;
   id: string;
   name: string;
   brand: string;
@@ -51,7 +56,8 @@ export type Product = {
   active: number;
   revision: number;
 };
-export const money = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
+export const money = (n: number) =>
+  "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 export const discount = (p: Product) =>
   Math.round(((p.mrp - p.price) * 100) / p.mrp);
 export const imagePath = (name: string) => "/images/" + name + ".webp";
@@ -63,6 +69,8 @@ export const statuses = [
   "Cancelled",
 ];
 export type Item = {
+  condition?: string;
+  warranty?: string;
   id: string;
   name: string;
   image: string;
@@ -70,6 +78,9 @@ export type Item = {
   price: number;
 };
 export type Order = {
+  coupon: string;
+  savings: number;
+  shippingLock: number;
   gateway: string;
   paymentRef: string;
   paymode: string;
@@ -89,6 +100,7 @@ export type Order = {
 };
 export type User = { name: string; email: string; admin: boolean };
 export type Settings = {
+  campaign: boolean;
   live: boolean;
   support: string;
   shipping: string;
@@ -96,6 +108,7 @@ export type Settings = {
 };
 export const defaults: Settings = {
   live: false,
+  campaign: true,
   support: "",
   shipping:
     "Delivery is subject to confirmation for your PIN code. There is no additional shipping charge.",
@@ -114,6 +127,13 @@ export function match(p: Product, s: string) {
     p.name,
     p.brand,
     p.specs,
+    p.part,
+    p.part === "gpu" || /geforce|radeon rx|intel arc/i.test(p.name)
+      ? "gpu graphics card graphic cards"
+      : "",
+    p.part === "cpu" ? "processor cpu" : "",
+    p.attributes,
+    p.condition === "pre-owned" ? "pre-owned used second hand" : "new",
     p.description,
     category(p.category)?.name,
     p.category,
